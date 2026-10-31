@@ -1,0 +1,313 @@
+﻿<Window x:Class="SmartIVStation.Views.RoomMonitorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SmartIV — Room Monitor"
+        Height="820" Width="1280" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource PageBrush}">
+    <ScrollViewer Padding="26,20,18,20">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- ===== HEADER ===== -->
+            <Grid Margin="0,0,0,14">
+                <StackPanel Orientation="Horizontal">
+                    <!-- NAVIGATION: Room Monitor → Dashboard -->
+                    <Button Style="{StaticResource GhostButtonStyle}" Content="← Dashboard"
+                            VerticalAlignment="Center" Click="BtnBack_Click" Margin="0,0,14,0"/>
+                    <TextBlock x:Name="TxtRoomTitle" Text="Room 101 · IV Monitor"
+                               FontSize="17" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Border CornerRadius="10" Padding="9,3" Background="{StaticResource OkSoftBrush}"
+                            VerticalAlignment="Center" Margin="10,0,0,0">
+                        <TextBlock Text="ACTIVE" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource OkBrush}"/>
+                    </Border>
+                </StackPanel>
+                <Border HorizontalAlignment="Right" CornerRadius="9" Padding="10,5"
+                        Background="{StaticResource OkSoftBrush}" VerticalAlignment="Center">
+                    <TextBlock Text="Battery 92%" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource OkBrush}"/>
+                </Border>
+            </Grid>
+
+            <!-- ===== CRITICAL BANNER (bubble event) ===== -->
+            <Border Grid.Row="1" x:Name="BannerCritical" CornerRadius="10" Padding="14,11"
+                    Background="{StaticResource DangerBrush}" Margin="0,0,0,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="TxtBannerTitle"
+                                   Text="AIR BUBBLE DETECTED — servo halted, clamp locked."
+                                   FontSize="13" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="Manual acknowledgment required before flow resumes."
+                                   FontSize="11" Foreground="#FECACA" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Background="White" Foreground="{StaticResource DangerBrush}"
+                            FontWeight="Bold" FontSize="11.5" Padding="14,7" Cursor="Hand"
+                            Content="ACKNOWLEDGE" Click="BtnAcknowledge_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}" CornerRadius="8"
+                                        Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- ===== METRICS ROW ===== -->
+            <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,14">
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="FLUID LEVEL" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
+                        <TextBlock Text="72%" FontSize="22" FontWeight="Bold" Foreground="{StaticResource InkBrush}" Margin="0,6,0,0"/>
+                        <TextBlock Text="720 of 1,000 mL" FontSize="10.5" Foreground="#94A3B8" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="DRIP RATE" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
+                        <TextBlock x:Name="TxtDripVal" Text="0" FontSize="22" FontWeight="Bold"
+                                   Foreground="{StaticResource DangerBrush}" Margin="0,6,0,0"/>
+                        <TextBlock x:Name="TxtDripSub" Text="Target 60 DPM · halted" FontSize="10.5"
+                                   Foreground="#94A3B8" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="FLOW" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
+                        <TextBlock x:Name="TxtFlowVal" Text="0 mL/h" FontSize="22" FontWeight="Bold"
+                                   Foreground="{StaticResource DangerBrush}" Margin="0,6,0,0"/>
+                        <TextBlock x:Name="TxtFlowSub" Text="was 183 mL/h" FontSize="10.5"
+                                   Foreground="#94A3B8" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="RUNTIME" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
+                        <TextBlock Text="11.1 h" FontSize="22" FontWeight="Bold" Foreground="{StaticResource OkBrush}" Margin="0,6,0,0"/>
+                        <TextBlock Text="Battery 92% · 5,000 mAh" FontSize="10.5" Foreground="#94A3B8" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- ===== MAIN CONTENT (2 columns) ===== -->
+            <Grid Grid.Row="3" Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="330"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- ===== LEFT COLUMN ===== -->
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+
+                    <!-- Chart card -->
+                    <Border Style="{StaticResource CardStyle}" Padding="16" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Drip Rate — last 60 s" FontSize="13" FontWeight="SemiBold"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,6">
+                                <Rectangle Width="16" Height="3" Fill="{StaticResource BrandMidBrush}" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center"/>
+                                <TextBlock Text=" measured" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="5,0,16,0"/>
+                                <Rectangle Width="16" Height="2" Fill="#94A3B8" VerticalAlignment="Center"/>
+                                <TextBlock Text=" target (60 DPM)" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="5,0,0,0"/>
+                            </StackPanel>
+                            <Viewbox Stretch="Uniform">
+                                <Canvas Width="560" Height="180">
+                                    <Line X1="30" Y1="10"  X2="560" Y2="10"  Stroke="#EEF2F6"/>
+                                    <Line X1="30" Y1="63"  X2="560" Y2="63"  Stroke="#EEF2F6"/>
+                                    <Line X1="30" Y1="116" X2="560" Y2="116" Stroke="#EEF2F6"/>
+                                    <Line X1="30" Y1="170" X2="560" Y2="170" Stroke="#E2E8F0"/>
+                                    <TextBlock Canvas.Left="0" Canvas.Top="4"   Text="120" FontSize="9" Foreground="#CBD5E1"/>
+                                    <TextBlock Canvas.Left="0" Canvas.Top="57"  Text="80"  FontSize="9" Foreground="#CBD5E1"/>
+                                    <TextBlock Canvas.Left="0" Canvas.Top="110" Text="40"  FontSize="9" Foreground="#CBD5E1"/>
+                                    <TextBlock Canvas.Left="0" Canvas.Top="164" Text="0"   FontSize="9" Foreground="#CBD5E1"/>
+                                    <!-- target line 60 DPM -->
+                                    <Line X1="30" Y1="90" X2="560" Y2="90" Stroke="#94A3B8"
+                                          StrokeDashArray="4 3" StrokeThickness="1.5"/>
+                                    <!-- bubble event marker -->
+                                    <Line X1="210" Y1="10" X2="210" Y2="170" Stroke="#FCA5A5" StrokeDashArray="3 3"/>
+                                    <!-- measured drip rate -->
+                                    <Polyline Stroke="{StaticResource BrandMidBrush}" StrokeThickness="2"
+                                              StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Points="30,100 50,95 70,101 90,93 110,99 130,95 150,100 170,92 190,98
+                                                      205,100 210,115 222,150 240,166 260,169 280,170 300,170 320,170
+                                                      340,170 360,170 380,170 400,170 420,170 440,170 460,170 480,170
+                                                      500,170 520,170 540,170"/>
+                                    <Ellipse Canvas.Left="204" Canvas.Top="94" Width="12" Height="12"
+                                             Fill="{StaticResource DangerBrush}" Stroke="White" StrokeThickness="2"/>
+                                    <TextBlock Canvas.Left="218" Canvas.Top="16" Text="bubble event · 14:02"
+                                               FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+                                </Canvas>
+                            </Viewbox>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Control card -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="Automated Flow Control" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Border x:Name="ChipServo" HorizontalAlignment="Right" CornerRadius="9" Padding="9,3"
+                                        Background="{StaticResource DangerSoftBrush}">
+                                    <TextBlock x:Name="TxtServoChip" Text="SERVO HALTED" FontSize="9.5" FontWeight="Bold"
+                                               Foreground="{StaticResource DangerBrush}"/>
+                                </Border>
+                            </Grid>
+
+                            <Grid Margin="0,14,0,4">
+                                <TextBlock Text="Setpoint" FontSize="12" FontWeight="SemiBold" Foreground="#475569"
+                                           VerticalAlignment="Center"/>
+                                <Border HorizontalAlignment="Right" CornerRadius="8" Padding="12,4"
+                                        Background="#F8FAFC" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="TxtSetpoint" Text="60" FontSize="16" FontWeight="Bold"/>
+                                        <TextBlock Text=" DPM" FontSize="10.5" Foreground="{StaticResource MutedBrush}"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Slider x:Name="SldSetpoint" Minimum="0" Maximum="120" Value="60"
+                                    IsSnapToTickEnabled="True" TickFrequency="1"
+                                    ValueChanged="SldSetpoint_ValueChanged"/>
+
+                            <UniformGrid Columns="3" Margin="0,4,0,12">
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="30" Tag="30" Margin="0,0,8,0" Click="Preset_Click"/>
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="60" Tag="60" Margin="0,0,8,0" Click="Preset_Click"/>
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="90" Tag="90" Click="Preset_Click"/>
+                            </UniformGrid>
+
+                            <CheckBox x:Name="ChkAuto" Content="Auto-regulate (closed-loop PWM control)"
+                                      IsChecked="True" FontWeight="SemiBold" FontSize="12" Foreground="#475569"/>
+
+                            <TextBlock Text="Setpoint changes will publish to the ESP32 command topic via MQTT — logic added later."
+                                       FontSize="10.5" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ===== RIGHT COLUMN ===== -->
+                <StackPanel Grid.Column="1">
+
+                    <!-- IV bag live view -->
+                    <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="IV Bag — Live View" FontSize="13" FontWeight="SemiBold"
+                                       HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                            <Rectangle Width="24" Height="8" RadiusX="2" RadiusY="2" Fill="#94A3B8"/>
+                            <Border Width="120" Height="112" CornerRadius="8" BorderBrush="#CBD5E1"
+                                    BorderThickness="1.5" Background="#F8FAFC" ClipToBounds="True">
+                                <Grid>
+                                    <Rectangle VerticalAlignment="Bottom" Height="81" Width="117"
+                                               HorizontalAlignment="Center">
+                                        <Rectangle.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#BAE6FD" Offset="0"/>
+                                                <GradientStop Color="#7DD3FC" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <TextBlock Text="72%" FontSize="17" FontWeight="Bold" Foreground="#075985"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <Rectangle Width="4" Height="16" Fill="#CBD5E1"/>
+                            <!-- drip chamber with bubble warning -->
+                            <Grid Width="52">
+                                <Border Width="32" Height="42" CornerRadius="7" BorderBrush="#CBD5E1"
+                                        BorderThickness="1.5" Background="White" ClipToBounds="True"
+                                        HorizontalAlignment="Center">
+                                    <Rectangle VerticalAlignment="Bottom" Height="17" Width="29"
+                                               HorizontalAlignment="Center">
+                                        <Rectangle.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#BAE6FD" Offset="0"/>
+                                                <GradientStop Color="#7DD3FC" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                </Border>
+                                <Ellipse Width="17" Height="17" Fill="{StaticResource DangerBrush}"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,0,0"
+                                         Stroke="White" StrokeThickness="2"/>
+                                <TextBlock Text="!" FontSize="10" FontWeight="Bold" Foreground="White"
+                                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,5,0"/>
+                            </Grid>
+                            <TextBlock Text="720 / 1000 mL · Dextrose 5%" FontSize="10.5"
+                                       Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Device status -->
+                    <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Device Status" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <Grid Margin="0,6,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource OkBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="  Load cell" FontSize="11.5" Foreground="#475569"/>
+                                </StackPanel>
+                                <TextBlock Text="718 g" HorizontalAlignment="Right" FontSize="11.5" FontWeight="Bold"/>
+                            </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource OkBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="  IR drop camera" FontSize="11.5" Foreground="#475569"/>
+                                </StackPanel>
+                                <TextBlock Text="OK · 15 FPS" HorizontalAlignment="Right" FontSize="11.5" FontWeight="Bold"/>
+                            </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource DangerBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="  Bubble sensor" FontSize="11.5" Foreground="#475569"/>
+                                </StackPanel>
+                                <TextBlock Text="AIR IN LINE" HorizontalAlignment="Right" FontSize="11.5" FontWeight="Bold"
+                                           Foreground="{StaticResource DangerBrush}"/>
+                            </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{StaticResource OkBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="  Battery" FontSize="11.5" Foreground="#475569"/>
+                                </StackPanel>
+                                <TextBlock Text="92%" HorizontalAlignment="Right" FontSize="11.5" FontWeight="Bold"/>
+                            </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="#94A3B8" VerticalAlignment="Center"/>
+                                    <TextBlock Text="  MQTT link" FontSize="11.5" Foreground="#475569"/>
+                                </StackPanel>
+                                <TextBlock Text="−58 dBm" HorizontalAlignment="Right" FontSize="11.5" FontWeight="Bold"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Recent events -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Recent Events (SQLite log)" FontSize="13" FontWeight="SemiBold"/>
+                            <TextBlock Text="sample data — DB integration later" FontSize="9.5" Foreground="#94A3B8"/>
+                            <TextBlock Text="●  14:02:11   Air bubble detected → servo halted" FontSize="10.5" Margin="0,10,0,0"/>
+                            <TextBlock Text="●  13:45:02   Setpoint updated 45 → 60 DPM via dashboard" FontSize="10.5" Margin="0,6,0,0"/>
+                            <TextBlock Text="●  13:12:40   Nurse authenticated (log #4821)" FontSize="10.5" Margin="0,6,0,0"/>
+                            <TextBlock Text="●  12:58:05   Bag replaced — HX711 tare zeroed" FontSize="10.5" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== EMERGENCY STOP ===== -->
+            <Button Grid.Row="4" x:Name="BtnEStop" Style="{StaticResource DangerButtonStyle}"
+                    FontSize="13.5" Padding="10,14"
+                    Content="■  EMERGENCY STOP — CLOSE ROLL CLAMP &amp; HALT SERVO"
+                    Click="BtnEStop_Click"/>
+        </Grid>
+    </ScrollViewer>
+</Window>

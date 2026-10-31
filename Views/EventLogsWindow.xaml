@@ -1,0 +1,72 @@
+﻿<Window x:Class="SmartIVStation.Views.EventLogsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SmartIV — Event Logs"
+        Height="600" Width="900" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource PageBrush}">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,12">
+            <TextBlock Text="Event Logs" FontSize="17" FontWeight="Bold"/>
+            <Button Style="{StaticResource GhostButtonStyle}" Content="Close"
+                    HorizontalAlignment="Right" Click="BtnClose_Click"/>
+        </Grid>
+
+        <!-- filters (visual only for now) -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+            <Border CornerRadius="9" Padding="12,6" Background="{StaticResource BrandBrush}" Margin="0,0,8,0">
+                <TextBlock Text="All" FontSize="11.5" FontWeight="Bold" Foreground="White"/>
+            </Border>
+            <!-- TODO later: wire these filters to the SQLite query -->
+            <Button Style="{StaticResource GhostButtonStyle}" Content="Critical" Margin="0,0,8,0" Padding="12,5"/>
+            <Button Style="{StaticResource GhostButtonStyle}" Content="Warnings" Margin="0,0,8,0" Padding="12,5"/>
+            <Button Style="{StaticResource GhostButtonStyle}" Content="Info" Padding="12,5"/>
+        </StackPanel>
+
+        <ListView Grid.Row="2" x:Name="LvLogs"
+                  Background="White" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1"
+                  FontSize="12.5">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="TIME" Width="95" DisplayMemberBinding="{Binding Time}"/>
+                    <GridViewColumn Header="ROOM" Width="95" DisplayMemberBinding="{Binding Room}"/>
+                    <GridViewColumn Header="SEVERITY" Width="115">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="9" Padding="8,3">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#F1F5F9"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Severity}" Value="CRITICAL">
+                                                    <Setter Property="Background" Value="{StaticResource DangerSoftBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Severity}" Value="WARNING">
+                                                    <Setter Property="Background" Value="{StaticResource WarnSoftBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Severity}" Value="OK">
+                                                    <Setter Property="Background" Value="{StaticResource OkSoftBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding Severity}" FontSize="10" FontWeight="Bold" Foreground="#475569"/>
+                                </Border>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="EVENT" Width="520" DisplayMemberBinding="{Binding Message}"/>
+                </GridView>
+            </ListView.View>
+        </ListView>
+
+        <TextBlock Grid.Row="3" Text="Sample data shown — SQLite event logging will be integrated in a later phase."
+                   FontSize="11" Foreground="#94A3B8" Margin="0,10,0,0"/>
+    </Grid>
+</Window>

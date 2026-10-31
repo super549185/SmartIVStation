@@ -1,0 +1,60 @@
+﻿<Window x:Class="SmartIVStation.Views.CreateAccountWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SmartIV — Create Account"
+        Width="470" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="White">
+    <Border Padding="34,30">
+        <StackPanel>
+
+            <!-- ===== HEADER ===== -->
+            <TextBlock Text="Create Account" FontSize="19" FontWeight="Bold"
+                       Foreground="{StaticResource InkBrush}"/>
+            <TextBlock Text="Register a new nursing-station user. The account is stored locally in the SmartIV SQLite database."
+                       FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                       Margin="0,4,0,18"/>
+
+            <!-- ===== FULL NAME ===== -->
+            <TextBlock Text="FULL NAME" FontSize="11" FontWeight="Bold" Foreground="#475569"/>
+            <TextBox x:Name="TxtFullName" Style="{StaticResource InputStyle}" Margin="0,6,0,14"/>
+
+            <!-- ===== USERNAME ===== -->
+            <TextBlock Text="USERNAME" FontSize="11" FontWeight="Bold" Foreground="#475569"/>
+            <TextBox x:Name="TxtUsername" Style="{StaticResource InputStyle}" Margin="0,6,0,4"/>
+            <TextBlock Text="Lowercase letters, numbers and dots only (e.g. nurse.reyes). Used to sign in."
+                       FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,14"/>
+
+            <!-- ===== ROLE ===== -->
+            <TextBlock Text="ROLE" FontSize="11" FontWeight="Bold" Foreground="#475569"/>
+            <ComboBox x:Name="CmbRole" Margin="0,6,0,14" Height="38"
+                      SelectedIndex="0">
+                <ComboBoxItem Content="Nurse"/>
+                <ComboBoxItem Content="Admin"/>
+            </ComboBox>
+
+            <!-- ===== PASSWORD ===== -->
+            <TextBlock Text="PASSWORD" FontSize="11" FontWeight="Bold" Foreground="#475569"/>
+            <PasswordBox x:Name="TxtPassword" Style="{StaticResource PasswordInputStyle}" Margin="0,6,0,4"/>
+            <TextBlock Text="Minimum 6 characters." FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,14"/>
+
+            <!-- ===== CONFIRM PASSWORD ===== -->
+            <TextBlock Text="CONFIRM PASSWORD" FontSize="11" FontWeight="Bold" Foreground="#475569"/>
+            <PasswordBox x:Name="TxtConfirm" Style="{StaticResource PasswordInputStyle}" Margin="0,6,0,4"/>
+
+            <!-- ===== ERROR / SUCCESS ===== -->
+            <TextBlock x:Name="TxtError" Text="" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{StaticResource DangerBrush}" Margin="0,12,0,0"
+                       TextWrapping="Wrap" Visibility="Collapsed"/>
+
+            <!-- ===== BUTTONS ===== -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Style="{StaticResource GhostButtonStyle}" Content="Cancel"
+                        Click="BtnCancel_Click" Margin="0,0,10,0"/>
+                <Button Style="{StaticResource PrimaryButtonStyle}" Content="Create Account"
+                        Click="BtnCreate_Click" MinWidth="150"/>
+            </StackPanel>
+
+        </StackPanel>
+    </Border>
+</Window>
