@@ -6,7 +6,6 @@ namespace SmartIVStation.Services
 {
     public static class Database
     {
-        // The database file lives next to the .exe (bin\Debug\smartiv.db)
         private static readonly string DbFile =
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "smartiv.db");
 
@@ -20,7 +19,8 @@ namespace SmartIVStation.Services
             return conn;
         }
 
-        // Safe to call on every app start: creates the file/tables only if missing
+        // Safe to call on every app start (your existing smartiv.db gains the
+        // Rooms table automatically via IF NOT EXISTS — no need to delete it)
         public static void Init()
         {
             if (!File.Exists(DbFile))
@@ -39,6 +39,17 @@ CREATE TABLE IF NOT EXISTS Users (
     Role          TEXT NOT NULL DEFAULT 'Nurse',
     ResetCode     TEXT,
     ResetExpires  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS Rooms (
+    Id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    RoomName    TEXT NOT NULL UNIQUE,
+    BedLabel    TEXT NOT NULL DEFAULT 'Bed A',
+    DeviceId    TEXT,
+    FluidMl     REAL NOT NULL DEFAULT 720,
+    CapacityMl  REAL NOT NULL DEFAULT 1000,
+    DpmTarget   INTEGER NOT NULL DEFAULT 60,
+    DpmCurrent  REAL NOT NULL DEFAULT 61
 );";
                 cmd.ExecuteNonQuery();
             }
@@ -46,7 +57,8 @@ CREATE TABLE IF NOT EXISTS Users (
             SeedDefaultUsers();
         }
 
-        // TODO later: replace seeding with a proper admin setup screen
+        // NOTE: no rooms are seeded — the dashboard starts empty by design
+
         private static void SeedDefaultUsers()
         {
             CreateUserIfMissing("nurse.bernaldez", "demo1234", "Nurse Bernaldez", "Nurse");
@@ -57,7 +69,7 @@ CREATE TABLE IF NOT EXISTS Users (
         private static void CreateUserIfMissing(string username, string password,
                                                 string fullName, string role)
         {
-            if (UserRepository.UserExists(username)) return;   // already seeded
+            if (UserRepository.UserExists(username)) return;
 
             string salt = UserRepository.NewSalt();
             using (var conn = GetConnection())

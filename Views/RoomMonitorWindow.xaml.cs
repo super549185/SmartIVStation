@@ -1,95 +1,241 @@
-﻿using System.Windows;
-using System.Windows.Controls;
+﻿using System;
+using System.Collections.Generic;
+using System.Windows;
 using System.Windows.Media;
+using SmartIVStation.Models;
+using SmartIVStation.Services;
 
-namespace SmartIVStation.Views
+namespace SmartIVStation
 {
+    /// <summary>
+    /// Room monitor. The IR CAMERA section is replaced by an IR SENSOR:
+    ///   - IR sensor (GPIO34) -> REAL drip rate, live + stored in SQLite.
+    ///   - Fluid level and bubble detection stay MOCK (firmware sends mock values).
+    /// </summary>
     public partial class RoomMonitorWindow : Window
     {
-        private bool _flowHalted = true;   // starts halted (bubble event), like the mockup
+        // MOCK fallback shown while no device is streaming
+        private const double MockFluidLevel = 78.5;
 
-        public RoomMonitorWindow() : this("Room 101") { }
+        private static readonly Brush OkBrush =
+            new SolidColorBrush(Color.FromRgb(0x16, 0xA3, 0x4A));   // green
+        private static readonly Brush WarnBrush =
+            new SolidColorBrush(Color.FromRgb(0xDC, 0x26, 0x26));   // red
+        private static readonly Brush IdleBrush =
+            new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1));   // gray
+        private static readonly Brush PillGreen =
+            new SolidColorBrush(Color.FromRgb(0xDC, 0xFC, 0xE7));
+        private static readonly Brush PillRed =
+            new SolidColorBrush(Color.FromRgb(0xFE, 0xE2, 0xE2));
+        private static readonly Brush PillGray =
+            new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
+        private static readonly Brush PillGreenTxt =
+            new SolidColorBrush(Color.FromRgb(0x15, 0x80, 0x3D));
+        private static readonly Brush PillRedTxt =
+            new SolidColorBrush(Color.FromRgb(0xB9, 0x1C, 0x1C));
+        private static readonly Brush PillGrayTxt =
+            new SolidColorBrush(Color.FromRgb(0x47, 0x55, 0x69));
 
-        public RoomMonitorWindow(string roomName)
+        private readonly string _roomNumber;
+        private string _deviceId = "";
+        private bool _hasDevice;
+
+        public RoomMonitorWindow() : this("101") { }
+
+        public RoomMonitorWindow(string roomNumber)
         {
             InitializeComponent();
-            TxtRoomTitle.Text = roomName + " · IV Monitor";
+            _roomNumber = roomNumber;
+            Loaded += OnLoaded;
+            Closed += OnClosed;
         }
 
-        // NAVIGATION ONLY: Room Monitor → Dashboard
-        private void BtnBack_Click(object sender, RoutedEventArgs e)
+        // ---------------------------------------------------------------
+        // Lifecycle
+        // ---------------------------------------------------------------
+
+        private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            var dashboard = new DashboardWindow();
-            dashboard.Show();
-            this.Close();
+            SensorDatabase.Apply();
+            SensorDataCache.Initialize();
+
+            TitleTxt.Text = "Room " + _roomNumber + " - IV Monitoring";
+            Title = "SmartIV Station - Room " + _roomNumber;
+
+            Room room = RoomRepository.GetByNumber(_roomNumber);
+            _deviceId = room == null || room.DeviceId == null ? "" : room.DeviceId;
+            _hasDevice = _deviceId.Length > 0;
+            TxtDevice.Text = _hasDevice ? "Device: " + _deviceId : "No device paired yet";
+
+            if (!_hasDevice)
+            {
+                BannerTxt.Text = "This room has no device yet. Pair an ESP32 in Room Settings to see the live drip rate.";
+                OfflineBanner.Visibility = Visibility.Visible;
+            }
+
+            MqttService.DeviceCameOnline += OnConnChanged;
+            MqttService.DeviceWentOffline += OnConnChanged;
+            SensorDataCache.Updated += OnSensorData;
+
+            ApplyStartupValues();
+            UpdateConnectionPill();
+            RefreshGrid();
         }
 
-        // UI-only: slider updates the setpoint number
-        private void SldSetpoint_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        private void OnClosed(object sender, EventArgs e)
         {
-            if (TxtSetpoint != null)
-                TxtSetpoint.Text = ((int)e.NewValue).ToString();
+            MqttService.DeviceCameOnline -= OnConnChanged;
+            MqttService.DeviceWentOffline -= OnConnChanged;
+            SensorDataCache.Updated -= OnSensorData;
         }
 
-        // UI-only: 30/60/90 quick presets
-        private void Preset_Click(object sender, RoutedEventArgs e)
+        // ---------------------------------------------------------------
+        // Startup values: mock fluid/bubble + last REAL drip rate from DB
+        // ---------------------------------------------------------------
+
+        private void ApplyStartupValues()
         {
-            SldSetpoint.Value = double.Parse((string)((Button)sender).Tag);
+            SetFluidLevel(MockFluidLevel);
+            SetBubble(false);
+
+            double? dpm = null;
+            if (_hasDevice)
+            {
+                dpm = SensorDataCache.GetLatestDpm(_deviceId);
+                if (dpm == null)
+                {
+                    DripReading last = DripRateRepository.GetLatestByDevice(_deviceId);
+                    if (last != null) dpm = last.Dpm;
+                }
+            }
+            TxtDpm.Text = dpm == null ? "-" : string.Format("{0:0}", dpm.Value);
         }
 
-        private void BtnAcknowledge_Click(object sender, RoutedEventArgs e)
+        // ---------------------------------------------------------------
+        // Live updates
+        // ---------------------------------------------------------------
+
+        private void OnSensorData(SensorData data)
         {
-            ResumeFlow();
+            if (data == null || !MatchesDevice(data.DeviceId)) return;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                TxtDpm.Text = string.Format("{0:0}", data.Dpm);
+                SetFluidLevel(data.FluidLevel);   // still mock, from firmware JSON
+                SetBubble(data.Bubble);           // still mock, from firmware JSON
+                UpdateConnectionPill();
+                RefreshGrid();
+            }));
         }
 
-        private void BtnEStop_Click(object sender, RoutedEventArgs e)
+        private void OnConnChanged(string deviceId)
         {
-            if (_flowHalted)
-                ResumeFlow();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateConnectionPill();
+                RefreshGrid();
+            }));
+        }
+
+        private bool MatchesDevice(string deviceId)
+        {
+            return _hasDevice &&
+                   string.Equals(deviceId, _deviceId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // ---------------------------------------------------------------
+        // UI helpers
+        // ---------------------------------------------------------------
+
+        private void UpdateConnectionPill()
+        {
+            bool online = _hasDevice && MqttService.IsOnline(_deviceId);
+
+            if (!_hasDevice)
+            {
+                TxtConn.Text = "NO DEVICE";
+                ConnBd.Background = PillGray;
+                TxtConn.Foreground = PillGrayTxt;
+                LiveDot.Fill = IdleBrush;
+            }
+            else if (online)
+            {
+                TxtConn.Text = "ONLINE";
+                ConnBd.Background = PillGreen;
+                TxtConn.Foreground = PillGreenTxt;
+                LiveDot.Fill = OkBrush;
+                OfflineBanner.Visibility = Visibility.Collapsed;
+            }
             else
-                HaltFlow("EMERGENCY STOP ACTIVATED — servo halted, clamp locked.");
+            {
+                TxtConn.Text = "OFFLINE";
+                ConnBd.Background = PillRed;
+                TxtConn.Foreground = PillRedTxt;
+                LiveDot.Fill = IdleBrush;
+                if (_hasDevice)
+                {
+                    BannerTxt.Text = "Device offline - showing the last known values. The room itself is NOT deleted.";
+                    OfflineBanner.Visibility = Visibility.Visible;
+                }
+            }
         }
 
-        // ---------- UI-only fail-safe visuals (real MQTT/servo logic later) ----------
-        private void ResumeFlow()
+        private void SetFluidLevel(double percent)
         {
-            _flowHalted = false;
-            BannerCritical.Visibility = Visibility.Collapsed;
-
-            TxtDripVal.Text = "61";
-            TxtDripVal.Foreground = (Brush)TryFindResource("OkBrush");
-            TxtDripSub.Text = "Target 60 DPM · on target";
-
-            TxtFlowVal.Text = "183 mL/h";
-            TxtFlowVal.Foreground = (Brush)TryFindResource("InkBrush");
-            TxtFlowSub.Text = "mL / hour (macro-drip 20 gtt/mL)";
-
-            ChipServo.Background = (Brush)TryFindResource("OkSoftBrush");
-            TxtServoChip.Text = "SERVO ACTIVE";
-            TxtServoChip.Foreground = (Brush)TryFindResource("OkBrush");
-
-            BtnEStop.Content = "■  EMERGENCY STOP — CLOSE ROLL CLAMP & HALT SERVO";
+            if (percent < 0) percent = 0;
+            if (percent > 100) percent = 100;
+            TxtFluidLevel.Text = percent.ToString("0.0") + "%";
+            FluidBar.Value = percent;
         }
 
-        private void HaltFlow(string reason)
+        private void SetBubble(bool detected)
         {
-            _flowHalted = true;
-            TxtBannerTitle.Text = reason;
-            BannerCritical.Visibility = Visibility.Visible;
-
-            TxtDripVal.Text = "0";
-            TxtDripVal.Foreground = (Brush)TryFindResource("DangerBrush");
-            TxtDripSub.Text = "Target 60 DPM · halted";
-
-            TxtFlowVal.Text = "0 mL/h";
-            TxtFlowVal.Foreground = (Brush)TryFindResource("DangerBrush");
-            TxtFlowSub.Text = "was 183 mL/h";
-
-            ChipServo.Background = (Brush)TryFindResource("DangerSoftBrush");
-            TxtServoChip.Text = "SERVO HALTED";
-            TxtServoChip.Foreground = (Brush)TryFindResource("DangerBrush");
-
-            BtnEStop.Content = "▶  RESUME FLOW";
+            TxtBubble.Text = detected ? "BUBBLE DETECTED - CLOSE THE ROLLER CLAMP!" : "No bubble detected";
+            TxtBubble.Foreground = detected ? WarnBrush : OkBrush;
         }
+
+        private void RefreshGrid()
+        {
+            List<DripReading> readings = DripRateRepository.GetLatestByRoom(_roomNumber, 15);
+            List<DripReadingRow> rows = new List<DripReadingRow>();
+            foreach (DripReading r in readings)
+            {
+                DripReadingRow row = new DripReadingRow();
+                row.TimeText = r.TimeText;
+                row.RoomNumber = r.RoomNumber;
+                row.DeviceId = r.DeviceId;
+                row.DpmText = string.Format("{0:0}", r.Dpm);
+                row.FluidText = r.FluidLevel == null ? "-" : r.FluidLevel.Value.ToString("0.0") + "%";
+                rows.Add(row);
+            }
+            ReadingsGrid.ItemsSource = rows;
+            CountTxt.Text = "Newest first. " + rows.Count +
+                " recent readings shown. Stored every 5 s while a device is paired to this room and online.";
+        }
+
+        // ---------------------------------------------------------------
+        // Buttons
+        // ---------------------------------------------------------------
+
+        private void BackBtn_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void RefreshBtn_Click(object sender, RoutedEventArgs e)
+        {
+            RefreshGrid();
+        }
+    }
+
+    /// <summary>Flat row model for the readings grid.</summary>
+    public class DripReadingRow
+    {
+        public string TimeText { get; set; }
+        public string RoomNumber { get; set; }
+        public string DeviceId { get; set; }
+        public string DpmText { get; set; }
+        public string FluidText { get; set; }
     }
 }

@@ -67,9 +67,15 @@
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Models\Room.cs" />
+    <Compile Include="Models\SensorData.cs" />
     <Compile Include="Services\AppSettings.cs" />
     <Compile Include="Services\Database.cs" />
+    <Compile Include="Services\DripRateRepository.cs" />
     <Compile Include="Services\MqttService.cs" />
+    <Compile Include="Services\RoomRepository.cs" />
+    <Compile Include="Services\SensorDatabase.cs" />
+    <Compile Include="Services\SensorDataCache.cs" />
     <Compile Include="Services\UserRepository.cs" />
     <Compile Include="Views\CreateAccountWindow.xaml.cs">
       <DependentUpon>CreateAccountWindow.xaml</DependentUpon>
@@ -94,6 +100,9 @@
     </Compile>
     <Compile Include="Views\RoomMonitorWindow.xaml.cs">
       <DependentUpon>RoomMonitorWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\RoomSettingsWindow.xaml.cs">
+      <DependentUpon>RoomSettingsWindow.xaml</DependentUpon>
     </Compile>
   </ItemGroup>
   <ItemGroup>
@@ -153,6 +162,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\RoomMonitorWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\RoomSettingsWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

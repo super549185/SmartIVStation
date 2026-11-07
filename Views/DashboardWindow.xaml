@@ -1,291 +1,268 @@
-﻿<Window x:Class="SmartIVStation.Views.DashboardWindow"
+﻿<Window x:Class="SmartIVStation.DashboardWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SmartIV — Nursing Station Dashboard"
-        Height="760" Width="1280" WindowStartupLocation="CenterScreen"
-        Background="{StaticResource PageBrush}">
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="230"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
+        Title="SmartIV Station - Dashboard"
+        Height="760" Width="1280" MinWidth="1024" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="#EEF2F7">
 
-        <!-- ================= SIDEBAR ================= -->
-        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
-            <DockPanel>
-                <Border DockPanel.Dock="Top" Padding="18,20"
-                        BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="38" Height="38" CornerRadius="11" Background="{StaticResource BrandGradient}">
-                            <Path Data="M12,2 C15,6 19,10.5 19,14 A7,7 0 1 1 5,14 C5,10.5 9,6 12,2 Z"
-                                  Fill="White" Stretch="Uniform" Width="17" Height="17"/>
+    <Window.Resources>
+
+        <!-- Sidebar navigation button -->
+        <Style x:Key="NavButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="Margin" Value="16,4"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#C7D2E5"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="14,0,0,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
                         </Border>
-                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="SmartIV" Foreground="White" FontWeight="Bold" FontSize="15"/>
-                            <TextBlock Text="NURSING STATION" Foreground="#7E93A8" FontSize="9.5"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="#24365C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-                <Border DockPanel.Dock="Bottom" Padding="16,14"
-                        BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
-                            <Ellipse Width="9" Height="9" Fill="{StaticResource OkBrush}" VerticalAlignment="Center"/>
-                            <TextBlock Text="  MQTT Broker · Connected" Foreground="#7DD3FC" FontSize="11.5"/>
-                        </StackPanel>
-                        <TextBlock Text="mqtt://192.168.4.1:1883" Foreground="#4B6478" FontSize="10.5" Margin="2,0,0,12"/>
-                        <TextBlock Text="SmartIV v1.0 — UI Prototype" Foreground="#4B6478" FontSize="10.5" Margin="2,0,0,14"/>
-                        <!-- NAVIGATION: Dashboard to Login -->
-                        <Button Style="{StaticResource SidebarButtonStyle}" Content="Log out" Click="BtnLogout_Click"/>
-                    </StackPanel>
-                </Border>
+        <!-- Status pill: color follows ONLINE / OFFLINE / NO DEVICE -->
+        <Style x:Key="StatusPillStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Background" Value="#6B7280"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusText}" Value="ONLINE">
+                    <Setter Property="Background" Value="#16A34A"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusText}" Value="OFFLINE">
+                    <Setter Property="Background" Value="#DC2626"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
 
-                <StackPanel Margin="10,14">
-                    <Button Style="{StaticResource SidebarButtonActiveStyle}" Content="Dashboard"/>
-                    <!-- NAVIGATION: Dashboard to Event Logs -->
-                    <Button Style="{StaticResource SidebarButtonStyle}" Content="Event Logs"
-                            Margin="0,4,0,0" Click="BtnEventLogs_Click"/>
-                    <!-- NAVIGATION: Dashboard to Pair Device dialog -->
-                    <Button Style="{StaticResource SidebarButtonStyle}" Content="Pair New Device"
-                            Margin="0,4,0,0" Click="BtnPairDevice_Click"/>
-                    <!-- NAVIGATION: Dashboard to ESP32 Hardware Test -->
-                    <Button Style="{StaticResource SidebarButtonStyle}" Content="ESP32 Hardware Test"
-                            Margin="0,4,0,0" Click="BtnHardwareTest_Click"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
+        <!-- Bubble text turns red when a bubble is detected -->
+        <Style x:Key="BubbleTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#374151"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding BubbleDisplay}" Value="DETECTED">
+                    <Setter Property="Foreground" Value="#DC2626"/>
+                    <Setter Property="FontWeight" Value="Bold"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
 
-        <!-- ================= MAIN AREA ================= -->
-        <DockPanel Grid.Column="1">
-            <Border DockPanel.Dock="Top" Background="White"
-                    BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
-                <Grid Height="60" Margin="26,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="Nursing Station Dashboard" FontSize="15" FontWeight="SemiBold"
-                               VerticalAlignment="Center"/>
-                    <TextBlock x:Name="TxtClock" Grid.Column="1" FontSize="13"
-                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource BrandSoftBrush}">
-                            <TextBlock x:Name="TxtAvatar" Text="NB" FontWeight="Bold" FontSize="12"
-                                       Foreground="{StaticResource BrandBrush}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <TextBlock x:Name="TxtUserName" Text="Nurse" FontSize="13" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Margin="9,0,0,0"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
+        <!-- Stat card -->
+        <Style x:Key="StatCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="18,14"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
 
-            <ScrollViewer Padding="26,20,18,20">
+        <!-- One room tile (old rich layout: MAC + patient + fluid + drip + bubble) -->
+        <DataTemplate x:Key="RoomTileTemplate">
+            <Border Background="White" CornerRadius="14" Width="300" Margin="8"
+                    BorderBrush="#E2E8F0" BorderThickness="1" Padding="18"
+                    Cursor="Hand" MouseLeftButtonUp="RoomTile_Click">
                 <StackPanel>
 
-                    <!-- ===== SUMMARY CARDS ===== -->
-                    <UniformGrid Columns="4">
-                        <Border Style="{StaticResource CardStyle}" Margin="0,0,14,14">
-                            <StackPanel>
-                                <TextBlock Text="5" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BrandBrush}"/>
-                                <TextBlock Text="Active devices" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource CardStyle}" Margin="0,0,14,14">
-                            <StackPanel>
-                                <TextBlock Text="1" FontSize="24" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
-                                <TextBlock Text="Critical alerts" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource CardStyle}" Margin="0,0,14,14">
-                            <StackPanel>
-                                <TextBlock Text="61 DPM" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BrandBrush}"/>
-                                <TextBlock Text="Avg drip rate" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource CardStyle}" Margin="0,0,14,14">
-                            <StackPanel>
-                                <TextBlock Text="4h 12m" FontSize="24" FontWeight="Bold" Foreground="{StaticResource InkBrush}"/>
-                                <TextBlock Text="Est. avg runtime" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
-
-                    <Grid Margin="0,4,0,10">
+                    <!-- Row 1: room number + live status pill -->
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Hospital Rooms" FontSize="14" FontWeight="SemiBold"/>
-                        <TextBlock Grid.Column="1" Text="Last update 0 s ago" FontSize="11"
-                                   Foreground="#94A3B8"/>
+                        <TextBlock Text="{Binding RoomNumber}" FontSize="18" FontWeight="Bold"
+                                   Foreground="#1F2A44"/>
+                        <Border Grid.Column="1" Style="{StaticResource StatusPillStyle}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding StatusText}" FontSize="11" FontWeight="Bold"
+                                       Foreground="White"/>
+                        </Border>
                     </Grid>
 
-                    <!-- ===== ROOM TILES (each navigates to RoomMonitorWindow) ===== -->
-                    <UniformGrid Columns="2">
+                    <!-- Row 2: device MAC address -->
+                    <TextBlock Text="{Binding MacDisplay, StringFormat='MAC: {0}'}"
+                               FontSize="12" FontWeight="SemiBold" Foreground="#2563EB" Margin="0,6,0,0"/>
 
-                        <!-- Room 101 : status driven by MQTT (plug-and-play) -->
-                        <Button Style="{StaticResource RoomTileStyle}" Tag="Room 101"
-                                Background="White" BorderBrush="{StaticResource CardBorderBrush}"
-                                Click="RoomTile_Click">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,12">
-                                    <TextBlock Text="Room 101 · Bed A" FontSize="14" FontWeight="Bold"/>
+                    <Border Height="1" Background="#EEF2F7" Margin="0,10,0,10"/>
 
-                                    <!-- MODIFIED: x:Name added to Border and TextBlock.
-                                         DashboardWindow.xaml.cs (UpdateRoom101Pill) flips this
-                                         pill ONLINE/OFFLINE automatically when the ESP32
-                                         publishes smartiv/{id}/status -->
-                                    <Border x:Name="Pill101Bd" HorizontalAlignment="Right" CornerRadius="10" Padding="9,3"
-                                            Background="{StaticResource DangerSoftBrush}">
-                                        <TextBlock x:Name="Pill101Txt" Text="OFFLINE" FontSize="9.5" FontWeight="Bold"
-                                                   Foreground="{StaticResource DangerBrush}"/>
-                                    </Border>
-                                </Grid>
-                                <Border Height="8" CornerRadius="4" Background="#EEF2F6" Width="240" HorizontalAlignment="Left">
-                                    <Border Width="173" HorizontalAlignment="Left" CornerRadius="4" Background="{StaticResource BrandMidBrush}"/>
-                                </Border>
-                                <Grid Margin="0,10,0,0">
-                                    <TextBlock Text="Fluid" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Text="720 / 1000 mL" HorizontalAlignment="Right" FontSize="12" FontWeight="Bold"/>
-                                </Grid>
-                                <Grid Margin="0,4,0,0">
-                                    <TextBlock Text="Drip rate" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Text="61 DPM ✓ on target" HorizontalAlignment="Right" FontSize="12" FontWeight="Bold"
-                                               Foreground="{StaticResource OkBrush}"/>
-                                </Grid>
-                                <TextBlock Text="Dextrose 5% · macro-drip · auto-regulate ON" FontSize="10"
-                                           Foreground="#94A3B8" Margin="0,10,0,0"/>
-                            </StackPanel>
-                        </Button>
+                    <!-- Row 3: mock patient -->
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Patient: " FontSize="12" Foreground="#475569"/>
+                        <TextBlock Text="{Binding PatientDisplay}" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="#1F2A44"/>
+                        <TextBlock Text="   Bed A" FontSize="12" Foreground="#94A3B8"/>
+                    </StackPanel>
 
-                        <!-- Room 102 : ALERT (bubble) -->
-                        <Button Style="{StaticResource RoomTileStyle}" Tag="Room 102"
-                                Background="#FFF8F8" BorderBrush="#FCA5A5" Click="RoomTile_Click">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,12">
-                                    <TextBlock Text="Room 102 · Bed B" FontSize="14" FontWeight="Bold"/>
-                                    <Border HorizontalAlignment="Right" CornerRadius="10" Padding="9,3"
-                                            Background="{StaticResource DangerSoftBrush}">
-                                        <TextBlock Text="ALERT" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
-                                    </Border>
-                                </Grid>
-                                <Border Height="8" CornerRadius="4" Background="#F1F5F9" Width="240" HorizontalAlignment="Left">
-                                    <Border Width="82" HorizontalAlignment="Left" CornerRadius="4" Background="#F87171"/>
-                                </Border>
-                                <Grid Margin="0,10,0,0">
-                                    <TextBlock Text="Fluid" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Text="340 / 1000 mL" HorizontalAlignment="Right" FontSize="12" FontWeight="Bold"/>
-                                </Grid>
-                                <TextBlock Text="⚠ Air bubble detected — flow stopped" FontSize="11" FontWeight="Bold"
-                                           Foreground="{StaticResource DangerBrush}" Margin="0,8,0,0"/>
-                                <TextBlock Text="Manual acknowledgment required" FontSize="10"
-                                           Foreground="{StaticResource DangerBrush}" Margin="0,3,0,0"/>
-                            </StackPanel>
-                        </Button>
+                    <!-- Row 4: mock IV fluid level (goes live once the device sends data) -->
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="IV FLUID LEVEL" FontSize="10" FontWeight="Bold" Foreground="#94A3B8"/>
+                        <TextBlock Grid.Column="1" Text="{Binding FluidDisplay}" FontSize="11"
+                                   FontWeight="Bold" Foreground="#1F2A44"/>
+                    </Grid>
+                    <ProgressBar Value="{Binding FluidPercent}" Maximum="100" Height="8"
+                                 Margin="0,5,0,0" Foreground="#16A34A" Background="#E2E8F0"
+                                 BorderThickness="0"/>
 
-                        <!-- Room 103 : ACTIVE -->
-                        <Button Style="{StaticResource RoomTileStyle}" Tag="Room 103"
-                                Background="White" BorderBrush="{StaticResource CardBorderBrush}"
-                                Click="RoomTile_Click">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,12">
-                                    <TextBlock Text="Room 103 · Bed A" FontSize="14" FontWeight="Bold"/>
-                                    <Border HorizontalAlignment="Right" CornerRadius="10" Padding="9,3"
-                                            Background="{StaticResource OkSoftBrush}">
-                                        <TextBlock Text="ACTIVE" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource OkBrush}"/>
-                                    </Border>
-                                </Grid>
-                                <Border Height="8" CornerRadius="4" Background="#EEF2F6" Width="240" HorizontalAlignment="Left">
-                                    <Border Width="108" HorizontalAlignment="Left" CornerRadius="4" Background="{StaticResource BrandMidBrush}"/>
-                                </Border>
-                                <Grid Margin="0,10,0,0">
-                                    <TextBlock Text="Fluid" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Text="450 / 1000 mL" HorizontalAlignment="Right" FontSize="12" FontWeight="Bold"/>
-                                </Grid>
-                                <Grid Margin="0,4,0,0">
-                                    <TextBlock Text="Drip rate" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Text="58 DPM ▲ +2" HorizontalAlignment="Right" FontSize="12" FontWeight="Bold"/>
-                                </Grid>
-                                <TextBlock Text="Dextrose 5% · macro-drip · auto-regulate ON" FontSize="10"
-                                           Foreground="#94A3B8" Margin="0,10,0,0"/>
-                            </StackPanel>
-                        </Button>
+                    <!-- Row 5: REAL drip rate + mock bubble -->
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Drip Rate" FontSize="12" Foreground="#475569" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding DpmDisplay}" FontSize="16" FontWeight="Bold"
+                                       Foreground="#1F2A44" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="dpm" FontSize="11" Foreground="#94A3B8"
+                                       Margin="4,2,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Bubble: " FontSize="12" Foreground="#475569"/>
+                            <TextBlock Text="{Binding BubbleDisplay}" FontSize="12"
+                                       Style="{StaticResource BubbleTextStyle}"/>
+                        </StackPanel>
+                    </Grid>
 
-                        <!-- Room 104 : LOW -->
-                        <Button Style="{StaticResource RoomTileStyle}" Tag="Room 104"
-                                Background="#FFFDF5" BorderBrush="#FCD34D" Click="RoomTile_Click">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,12">
-                                    <TextBlock Text="Room 104 · Bed B" FontSize="14" FontWeight="Bold"/>
-                                    <Border HorizontalAlignment="Right" CornerRadius="10" Padding="9,3"
-                                            Background="{StaticResource WarnSoftBrush}">
-                                        <TextBlock Text="LOW" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource WarnBrush}"/>
-                                    </Border>
-                                </Grid>
-                                <Border Height="8" CornerRadius="4" Background="#F1F5F9" Width="240" HorizontalAlignment="Left">
-                                    <Border Width="29" HorizontalAlignment="Left" CornerRadius="4" Background="#F59E0B"/>
-                                </Border>
-                                <Grid Margin="0,10,0,0">
-                                    <TextBlock Text="Fluid" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Text="120 / 1000 mL" HorizontalAlignment="Right" FontSize="12" FontWeight="Bold"
-                                               Foreground="{StaticResource WarnBrush}"/>
-                                </Grid>
-                                <Grid Margin="0,4,0,0">
-                                    <TextBlock Text="Drip rate" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-                                    <TextBlock Text="60 DPM" HorizontalAlignment="Right" FontSize="12" FontWeight="Bold"/>
-                                </Grid>
-                                <TextBlock Text="≈ 38 min to empty — replace bag" FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{StaticResource WarnBrush}" Margin="0,10,0,0"/>
-                            </StackPanel>
-                        </Button>
-
-                        <!-- Room 105 : OFFLINE -->
-                        <Button Style="{StaticResource RoomTileStyle}" Tag="Room 105"
-                                Background="#FAFAFA" BorderBrush="{StaticResource CardBorderBrush}"
-                                Click="RoomTile_Click">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,12">
-                                    <TextBlock Text="Room 105 · Bed A" FontSize="14" FontWeight="Bold"/>
-                                    <Border HorizontalAlignment="Right" CornerRadius="10" Padding="9,3" Background="#F1F5F9">
-                                        <TextBlock Text="OFFLINE" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
-                                    </Border>
-                                </Grid>
-                                <TextBlock Text="Device unreachable" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
-                                <TextBlock Text="Last seen 12:58 — retrying MQTT…" FontSize="10.5" Foreground="#94A3B8" Margin="0,6,0,0"/>
-                                <TextBlock Text="Servo locked (fail-safe NC state)" FontSize="10.5" Foreground="#94A3B8" Margin="0,3,0,0"/>
-                            </StackPanel>
-                        </Button>
-
-                        <!-- + Pair new device (opens dialog) -->
-                        <Button Cursor="Hand" MinHeight="150" Margin="0,0,14,14"
-                                Click="BtnPairDevice_Click">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Grid>
-                                        <Rectangle Stroke="#94A3B8" StrokeDashArray="4 3" StrokeThickness="1.5"
-                                                   RadiusX="12" RadiusY="12" Fill="#00FFFFFF"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Border Width="44" Height="44" CornerRadius="22"
-                                                    Background="{StaticResource BrandSoftBrush}" HorizontalAlignment="Center">
-                                                <TextBlock Text="+" FontSize="24" FontWeight="Bold"
-                                                           Foreground="{StaticResource BrandBrush}"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-4,0,0"/>
-                                            </Border>
-                                            <TextBlock Text="Pair new device" FontSize="12" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </ControlTemplate>
-                            </Button.Template>
-                        </Button>
-
-                    </UniformGrid>
                 </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ================= SIDEBAR ================= -->
+        <Border Grid.Column="0" Background="#16233B">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Margin="0,28,0,20">
+                    <TextBlock Text="SmartIV Station" FontSize="20" FontWeight="Bold"
+                               Foreground="White" Margin="20,0"/>
+                    <TextBlock Text="IV Monitoring System" FontSize="11"
+                               Foreground="#7C8DB0" Margin="20,4,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Margin="0,10,0,0">
+                    <Button Content="Dashboard" Style="{StaticResource NavButtonStyle}"
+                            FontWeight="Bold" Foreground="White" Background="#24365C"/>
+                    <Button Content="Room Settings" Style="{StaticResource NavButtonStyle}"
+                            Click="NavRoomSettings_Click"/>
+                    <Button Content="Event Logs" Style="{StaticResource NavButtonStyle}"
+                            Click="NavEventLogs_Click"/>
+                    <Button Content="Device Test" Style="{StaticResource NavButtonStyle}"
+                            Click="NavDeviceTest_Click"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="3" Margin="0,0,0,24">
+                    <Button Content="Logout" Style="{StaticResource NavButtonStyle}"
+                            Click="NavLogout_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= CONTENT ================= -->
+        <Grid Grid.Column="1" Margin="28">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Hospital Dashboard" FontSize="26" FontWeight="Bold"
+                               Foreground="#1F2A44"/>
+                    <TextBlock x:Name="DateTxt" Text="" FontSize="12" Foreground="#64748B" Margin="0,4,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock x:Name="UserTxt" Text="" FontSize="16" FontWeight="Bold"
+                               Foreground="#1F2A44" HorizontalAlignment="Right"/>
+                    <TextBlock x:Name="RoleTxt" Text="" FontSize="12" FontWeight="SemiBold"
+                               Foreground="#2563EB" HorizontalAlignment="Right"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Stat cards -->
+            <UniformGrid Grid.Row="1" Columns="4" Margin="0,20,0,8">
+                <Border Style="{StaticResource StatCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="TOTAL ROOMS" FontSize="10" FontWeight="Bold" Foreground="#94A3B8"/>
+                        <TextBlock x:Name="StatTotalTxt" Text="0" FontSize="26" FontWeight="Bold" Foreground="#1F2A44"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="ONLINE" FontSize="10" FontWeight="Bold" Foreground="#94A3B8"/>
+                        <TextBlock x:Name="StatOnlineTxt" Text="0" FontSize="26" FontWeight="Bold" Foreground="#16A34A"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="OFFLINE" FontSize="10" FontWeight="Bold" Foreground="#94A3B8"/>
+                        <TextBlock x:Name="StatOfflineTxt" Text="0" FontSize="26" FontWeight="Bold" Foreground="#DC2626"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource StatCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="NO DEVICE" FontSize="10" FontWeight="Bold" Foreground="#94A3B8"/>
+                        <TextBlock x:Name="StatUnboundTxt" Text="0" FontSize="26" FontWeight="Bold" Foreground="#6B7280"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Room tiles -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                    <ItemsControl x:Name="RoomsList" ItemTemplate="{StaticResource RoomTileTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+
+                    <Border x:Name="EmptyState" Background="White" CornerRadius="14" Padding="40"
+                            BorderBrush="#E2E8F0" BorderThickness="1"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="NO ROOMS YET" FontSize="16" FontWeight="Bold" Foreground="#1F2A44"/>
+                            <TextBlock Text="Open Room Settings to add your first room and pair an ESP32 device."
+                                       FontSize="12" Foreground="#64748B" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </ScrollViewer>
-        </DockPanel>
+        </Grid>
     </Grid>
 </Window>

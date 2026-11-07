@@ -1,141 +1,363 @@
-﻿using System;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
+﻿using SmartIVStation.Models;
 using SmartIVStation.Services;
+using SmartIVStation.Views;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Windows;
+using System.Windows.Input;
 
-namespace SmartIVStation.Views
+namespace SmartIVStation
 {
+    /// <summary>
+    /// Dashboard - the ORIGINAL rich tile look is back:
+    ///   - device MAC address shown on every tile
+    ///   - mock data displayed again (patient, IV fluid bar, bubble)
+    ///   - live ONLINE / OFFLINE pill (real, from MQTT)
+    ///   - drip rate (dpm) is the REAL IR-sensor value, saved to SQLite
+    /// Rooms live in the SQLite Rooms table; unplugging an ESP32 only
+    /// flips the tile to OFFLINE - the room itself stays.
+    /// </summary>
     public partial class DashboardWindow : Window
     {
-        private readonly DispatcherTimer _clock = new DispatcherTimer();
+        private readonly ObservableCollection<RoomTile> _tiles = new ObservableCollection<RoomTile>();
+        private string _displayName = "Administrator";
+        private string _role = "Admin";
 
-        // TODO later: this binding lives in the SQLite rooms table
-        private const string Room101Device = "A4CF129B3F20";   // <-- your ESP32's MAC
+        // mock patient names for the tiles (pure display data, per room)
+        private static readonly string[] MockPatients =
+            { "J. Doe", "M. Cruz", "A. Lee", "R. Gomez", "S. Tan", "P. Mendoza" };
 
-        public DashboardWindow(string username = "Nurse User")
+        public DashboardWindow()
         {
             InitializeComponent();
-
-            TxtUserName.Text = ToDisplayName(username);
-            TxtAvatar.Text = GetInitials(username);
-
-            _clock.Interval = TimeSpan.FromSeconds(1);
-            _clock.Tick += (s, e) => TxtClock.Text = DateTime.Now.ToString("hh:mm:ss tt");
-            _clock.Start();
-            TxtClock.Text = DateTime.Now.ToString("hh:mm:ss tt");
-
-            Loaded += DashboardWindow_Loaded;
-            Closed += DashboardWindow_Closed;
+            RoomsList.ItemsSource = _tiles;
+            Loaded += OnLoaded;
+            Closed += OnClosed;
         }
 
-        // ============ MQTT PLUG-AND-PLAY ============
-        private async void DashboardWindow_Loaded(object sender, RoutedEventArgs e)
+        // allows new DashboardWindow(fullName) - role defaults to Admin
+        public DashboardWindow(string displayName) : this(displayName, null)
         {
-            // subscribe BEFORE connecting so retained "online" messages are caught
-            MqttService.DeviceCameOnline += MqttService_DeviceCameOnline;
-            MqttService.DeviceWentOffline += MqttService_DeviceWentOffline;
+        }
 
-            try
+        public DashboardWindow(string displayName, string role) : this()
+        {
+            _displayName = string.IsNullOrWhiteSpace(displayName) ? "Administrator" : displayName;
+            _role = string.IsNullOrWhiteSpace(role) ? "Admin" : role;
+        }
+
+        // ---------------------------------------------------------------
+        // Lifecycle
+        // ---------------------------------------------------------------
+
+        private async void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            SensorDatabase.Apply();        // creates / repairs Rooms + DripReadings
+            SensorDataCache.Initialize();  // starts saving IR drip rate to SQLite
+
+            UserTxt.Text = _displayName;
+            RoleTxt.Text = _role;
+            DateTxt.Text = DateTime.Now.ToString("dddd, MMMM d, yyyy");
+
+            MqttService.DeviceCameOnline += OnDeviceCameOnline;
+            MqttService.DeviceWentOffline += OnDeviceWentOffline;
+            SensorDataCache.Updated += OnSensorData;
+
+            if (!MqttService.IsConnected)
             {
-                await MqttService.ConnectAsync(AppSettings.BrokerHost, AppSettings.BrokerPort);
+                try
+                {
+                    // NOTE: if your AppSettings is not static, just hard-code it here, e.g.
+                    // await MqttService.ConnectAsync("192.168.1.20", 1883);
+                    await MqttService.ConnectAsync(AppSettings.BrokerHost, AppSettings.BrokerPort);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this,
+                        "Could not connect to the MQTT broker at " +
+                        AppSettings.BrokerHost + ":" + AppSettings.BrokerPort + "\n\n" +
+                        ex.Message + "\n\n" +
+                        "Check that Mosquitto is running and that BrokerHost is the correct PC IP.",
+                        "SmartIV", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
-            catch
+
+            RefreshRooms();
+        }
+
+        private void OnClosed(object sender, EventArgs e)
+        {
+            MqttService.DeviceCameOnline -= OnDeviceCameOnline;
+            MqttService.DeviceWentOffline -= OnDeviceWentOffline;
+            SensorDataCache.Updated -= OnSensorData;
+        }
+
+        // ---------------------------------------------------------------
+        // Rooms
+        // ---------------------------------------------------------------
+
+        private void RefreshRooms()
+        {
+            List<Room> rooms = RoomRepository.GetAll();
+            _tiles.Clear();
+
+            foreach (Room room in rooms)
             {
-                // broker offline — the UI still works, devices just show offline
+                _tiles.Add(BuildTile(room));
             }
 
-            // snapshot: mark Room 101 based on whatever is already online
-            UpdateRoom101Pill(MqttService.IsOnline(Room101Device));
+            EmptyState.Visibility = _tiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            RoomsList.Visibility = _tiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            UpdateStats();
         }
 
-        private void DashboardWindow_Closed(object sender, EventArgs e)
+        private static RoomTile BuildTile(Room room)
         {
-            MqttService.DeviceCameOnline -= MqttService_DeviceCameOnline;
-            MqttService.DeviceWentOffline -= MqttService_DeviceWentOffline;
-        }
+            RoomTile tile = new RoomTile();
+            tile.RoomNumberRaw = room.RoomNumber;
+            tile.RoomNumber = "Room " + room.RoomNumber;
+            tile.DeviceId = room.DeviceId;
 
-        private void MqttService_DeviceCameOnline(string deviceId)
-        {
-            Dispatcher.Invoke(() =>
+            bool hasDevice = !string.IsNullOrEmpty(room.DeviceId);
+
+            // ---- MAC ADDRESS IS BACK on every tile ----
+            tile.MacDisplay = hasDevice ? room.DeviceId : "---";
+
+            // ---- mock data for the tile (stable per room) ----
+            int idx = Math.Abs(room.RoomNumber.GetHashCode()) % MockPatients.Length;
+            tile.PatientDisplay = MockPatients[idx];
+
+            double mockFluid = 62 + ((idx * 9) % 33);   // 62 .. 94 %
+            tile.FluidPercent = mockFluid;
+            tile.FluidDisplay = string.Format("{0:0}%", mockFluid);
+            tile.BubbleDisplay = "None";
+
+            // ---- live status (real) ----
+            tile.StatusText = !hasDevice ? "NO DEVICE"
+                : (MqttService.IsOnline(room.DeviceId) ? "ONLINE" : "OFFLINE");
+
+            // ---- drip rate (REAL, IR sensor) ----
+            if (hasDevice)
             {
-                if (deviceId == Room101Device) UpdateRoom101Pill(true);
-            });
+                SensorData live = SensorDataCache.GetLatest(room.DeviceId);
+                if (live != null)
+                {
+                    ApplyLive(tile, live);
+                }
+                else
+                {
+                    DripReading last = DripRateRepository.GetLatestByDevice(room.DeviceId);
+                    if (last != null) tile.DpmDisplay = string.Format("{0:0}", last.Dpm);
+                }
+            }
+
+            return tile;
         }
 
-        private void MqttService_DeviceWentOffline(string deviceId)
+        /// <summary>Copies one live packet onto a tile: real dpm + mock fluid/bubble from the firmware.</summary>
+        private static void ApplyLive(RoomTile tile, SensorData data)
         {
-            Dispatcher.Invoke(() =>
+            tile.DpmDisplay = string.Format("{0:0}", data.Dpm);
+            tile.FluidPercent = data.FluidLevel;
+            tile.FluidDisplay = string.Format("{0:0}%", data.FluidLevel);
+            tile.BubbleDisplay = data.Bubble ? "DETECTED" : "None";
+        }
+
+        private void UpdateStats()
+        {
+            int online = 0, offline = 0, unbound = 0;
+            foreach (RoomTile t in _tiles)
             {
-                if (deviceId == Room101Device) UpdateRoom101Pill(false);
-            });
+                if (t.StatusText == "ONLINE") online++;
+                else if (t.StatusText == "OFFLINE") offline++;
+                else unbound++;
+            }
+            StatTotalTxt.Text = _tiles.Count.ToString();
+            StatOnlineTxt.Text = online.ToString();
+            StatOfflineTxt.Text = offline.ToString();
+            StatUnboundTxt.Text = unbound.ToString();
         }
 
-        private void UpdateRoom101Pill(bool online)
+        // ---------------------------------------------------------------
+        // Live MQTT updates
+        // ---------------------------------------------------------------
+
+        private void OnDeviceCameOnline(string deviceId)
         {
-            Pill101Bd.Background = (System.Windows.Media.Brush)TryFindResource(
-                online ? "OkSoftBrush" : "DangerSoftBrush");
-            Pill101Txt.Text = online ? "ONLINE" : "OFFLINE";
-            Pill101Txt.Foreground = (System.Windows.Media.Brush)TryFindResource(
-                online ? "OkBrush" : "DangerBrush");
+            Dispatcher.BeginInvoke(new Action(() => UpdateTileStatus(deviceId, true)));
         }
 
-        // ============ display helpers ============
-        private static string ToDisplayName(string username)
+        private void OnDeviceWentOffline(string deviceId)
         {
-            var parts = username.Split('.');
-            return parts.Length == 2
-                ? char.ToUpper(parts[1][0]) + parts[1].Substring(1)
-                : username;
+            Dispatcher.BeginInvoke(new Action(() => UpdateTileStatus(deviceId, false)));
         }
 
-        private static string GetInitials(string username)
+        private void UpdateTileStatus(string deviceId, bool online)
         {
-            var parts = username.Split('.');
-            return parts.Length == 2
-                ? (parts[0][0].ToString() + parts[1][0]).ToUpper()
-                : "NU";
+            RoomTile tile = _tiles.FirstOrDefault(t => t.DeviceId == deviceId);
+            if (tile == null) return;
+            tile.StatusText = online ? "ONLINE" : "OFFLINE";
+            UpdateStats();
         }
 
-        // ============ NAVIGATION ============
-        private void RoomTile_Click(object sender, RoutedEventArgs e)
+        private void OnSensorData(SensorData data)
         {
-            string room = ((Button)sender).Tag.ToString();
-            var monitor = new RoomMonitorWindow(room);
+            if (data == null) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                RoomTile tile = _tiles.FirstOrDefault(t => t.DeviceId == data.DeviceId);
+                if (tile == null) return;
+                ApplyLive(tile, data);
+            }));
+        }
+
+        // ---------------------------------------------------------------
+        // Navigation
+        // ---------------------------------------------------------------
+
+        private void RoomTile_Click(object sender, MouseButtonEventArgs e)
+        {
+            FrameworkElement fe = sender as FrameworkElement;
+            RoomTile tile = fe == null ? null : fe.DataContext as RoomTile;
+            if (tile == null) return;
+
+            if (string.IsNullOrEmpty(tile.DeviceId))
+            {
+                // no device yet -> pair one in Room Settings
+                OpenRoomSettings();
+                return;
+            }
+
+            RoomMonitorWindow monitor = new RoomMonitorWindow(tile.RoomNumberRaw);
+            monitor.Owner = this;
             monitor.Show();
-            this.Close();
         }
 
-        private void BtnPairDevice_Click(object sender, RoutedEventArgs e)
+        private void OpenRoomSettings()
         {
-            var pair = new PairDeviceWindow { Owner = this };
-            bool? result = pair.ShowDialog();
+            RoomSettingsWindow settings = new RoomSettingsWindow { Owner = this };
+            settings.ShowDialog();
+            RefreshRooms();
+        }
 
-            if (result == true)
+        private void NavRoomSettings_Click(object sender, RoutedEventArgs e)
+        {
+            OpenRoomSettings();
+        }
+
+        private void NavEventLogs_Click(object sender, RoutedEventArgs e)
+        {
+            new EventLogsWindow { Owner = this }.ShowDialog();
+        }
+
+        private void NavDeviceTest_Click(object sender, RoutedEventArgs e)
+        {
+            new DeviceTestWindow { Owner = this }.ShowDialog();
+        }
+
+        private void NavLogout_Click(object sender, RoutedEventArgs e)
+        {
+            MessageBoxResult result = MessageBox.Show(this, "Log out of SmartIV Station?",
+                "Logout", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (result != MessageBoxResult.Yes) return;
+
+            _ = MqttService.DisconnectAsync();
+            new LoginWindow().Show();
+            Close();
+        }
+    }
+
+    /// <summary>View-model for one room tile (raises change notifications for live updates).</summary>
+    public class RoomTile : INotifyPropertyChanged
+    {
+        private string _statusText = "NO DEVICE";
+        private string _dpmDisplay = "-";
+        private string _fluidDisplay = "--";
+        private double _fluidPercent = 0;
+        private string _bubbleDisplay = "None";
+
+        // never-changing properties (set once when the tile is built)
+        public string RoomNumberRaw { get; set; }
+        public string RoomNumber { get; set; }
+        public string DeviceId { get; set; }
+        public string MacDisplay { get; set; }
+        public string PatientDisplay { get; set; }
+
+        // live properties
+        public string StatusText
+        {
+            get { return _statusText; }
+            set
             {
-                var monitor = new RoomMonitorWindow(pair.PairedRoom);
-                monitor.Show();
-                this.Close();
+                if (_statusText != value)
+                {
+                    _statusText = value;
+                    OnPropertyChanged("StatusText");
+                }
             }
         }
 
-        private void BtnEventLogs_Click(object sender, RoutedEventArgs e)
+        public string DpmDisplay
         {
-            var logs = new EventLogsWindow { Owner = this };
-            logs.ShowDialog();
+            get { return _dpmDisplay; }
+            set
+            {
+                if (_dpmDisplay != value)
+                {
+                    _dpmDisplay = value;
+                    OnPropertyChanged("DpmDisplay");
+                }
+            }
         }
 
-        private void BtnHardwareTest_Click(object sender, RoutedEventArgs e)
+        public string FluidDisplay
         {
-            var test = new DeviceTestWindow { Owner = this };
-            test.ShowDialog();
+            get { return _fluidDisplay; }
+            set
+            {
+                if (_fluidDisplay != value)
+                {
+                    _fluidDisplay = value;
+                    OnPropertyChanged("FluidDisplay");
+                }
+            }
         }
 
-        private void BtnLogout_Click(object sender, RoutedEventArgs e)
+        public double FluidPercent
         {
-            var login = new LoginWindow();
-            login.Show();
-            this.Close();
+            get { return _fluidPercent; }
+            set
+            {
+                if (_fluidPercent != value)
+                {
+                    _fluidPercent = value;
+                    OnPropertyChanged("FluidPercent");
+                }
+            }
+        }
+
+        public string BubbleDisplay
+        {
+            get { return _bubbleDisplay; }
+            set
+            {
+                if (_bubbleDisplay != value)
+                {
+                    _bubbleDisplay = value;
+                    OnPropertyChanged("BubbleDisplay");
+                }
+            }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnPropertyChanged(string name)
+        {
+            PropertyChangedEventHandler handler = PropertyChanged;
+            if (handler != null) handler(this, new PropertyChangedEventArgs(name));
         }
     }
 }
