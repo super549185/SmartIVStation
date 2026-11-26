@@ -77,6 +77,7 @@
     <Compile Include="Services\SensorDatabase.cs" />
     <Compile Include="Services\SensorDataCache.cs" />
     <Compile Include="Services\UserRepository.cs" />
+    <Compile Include="Services\WeightReadingRepository.cs" />
     <Compile Include="Views\CreateAccountWindow.xaml.cs">
       <DependentUpon>CreateAccountWindow.xaml</DependentUpon>
     </Compile>
